@@ -1,0 +1,353 @@
+---
+title: "Image satellite Sentinel-2 dans QGIS"
+description: "Chargez les bandes, créez des compositions colorées, calculez l’indice de végétation et réalisez une première classification."
+duration: "~1,5 heure"
+tools: ["QGIS"]
+difficulty: "новичок"
+topics: ["ДЗЗ", "растровый анализ"]
+order: 2
+cover: "images/sentinel2-qgis/04-mapswipe-tool.png"
+lang: "fr"
+translationOf: "sentinel2-qgis"
+---
+
+<Callout type="info" title="Télécharger l’archive contenant l’image satellite">
+<a href="https://disk.yandex.ru/d/LVuqvoFe_jAJ9Q" target="_blank" rel="noopener noreferrer">Télécharger l’archive contenant l’image satellite</a> — environ 1 000 Mo.
+</Callout>
+
+## Aide-mémoire : structure des fichiers Sentinel-2
+
+Une image satellite téléchargée depuis [Copernicus Browser](https://browser.dataspace.copernicus.eu/) est un ensemble de dossiers et de fichiers. Seule une petite partie de ces données nous intéresse.
+
+L’arborescence des données ressemble à ceci :
+
+```text
+S2B_MSIL2A_20XX...
+└── GRANULE
+    └── L2A_T36VUN_...
+        └── IMG_DATA
+            ├── R10m   ← 10 m/pixel
+            ├── R20m   ← 20 m/pixel
+            └── R60m   ← 60 m/pixel
+```
+
+**Bandes du dossier R10m** (les principales pour ce travail) :
+
+| Fichier | Bande | Longueur d’onde | Utilité |
+| --- | --- | --- | --- |
+| `..._B02_10m.jp2` | B02 — Bleu | 490 nm | Couleurs naturelles, objets aquatiques |
+| `..._B03_10m.jp2` | B03 — Vert | 560 nm | Couleurs naturelles, végétation |
+| `..._B04_10m.jp2` | B04 — Rouge | 665 nm | Couleurs naturelles, calcul du NDVI |
+| `..._B08_10m.jp2` | B08 — Proche infrarouge (NIR) | 842 nm | Calcul du NDVI, couleurs infrarouges |
+
+**Bande du dossier R20m** (pour l’exercice complémentaire) :
+
+| Fichier | Bande | Longueur d’onde | Utilité |
+| --- | --- | --- | --- |
+| `..._B11_20m.jp2` | B11 — SWIR | 1 610 nm | Zones bâties, sol nu, humidité |
+
+<Callout type="tip">
+
+Les fichiers Sentinel-2 ont des noms longs, par exemple `T36VUN_20240715T083559_B04_10m.jp2`. Repérez dans le nom les éléments **B02**, **B03**, **B04** ou **B08** : ils indiquent le numéro de la bande.
+
+</Callout>
+
+## Partie 1. Combinaisons de bandes (~30 min) || Partie 1. Combinaisons de bandes
+
+Chaque bande Sentinel-2 est une image distincte en niveaux de gris. Pour obtenir une image en couleur, il faut combiner plusieurs bandes et attribuer à chacune une couleur : rouge, vert ou bleu (RVB). Selon les bandes choisies, nous obtiendrons différentes représentations du territoire.
+
+### Étape 1 — Charger les bandes
+
+1. Ouvrez QGIS et créez un nouveau projet.
+2. Accédez au dossier de l’image satellite, puis ouvrez le sous-dossier **R10m** (chemin : `GRANULE → … → IMG_DATA → R10m`).
+3. Faites glisser dans la fenêtre de QGIS les fichiers des bandes **B02**, **B03**, **B04** et **B08**.
+
+Chaque bande s’affiche comme une couche distincte en niveaux de gris : c’est normal.
+
+<Figure
+  src="images/sentinel2-qgis/01-channels-loaded.png"
+  alt="Bandes chargées dans QGIS"
+  caption="Les quatre bandes apparaissent dans le panneau des couches ; chacune est affichée en niveaux de gris"
+/>
+
+### Étape 2 — Créer une composition en couleurs naturelles || Étape 2. Couleurs naturelles
+
+1. Ouvrez le menu **Raster → Divers → Construire un raster virtuel** (Build Virtual Raster).
+2. Dans la liste des couches en entrée, sélectionnez **B04**, **B03**, **B02**, dans cet ordre.
+3. Cochez **« Placer chaque fichier en entrée dans une bande distincte »** (Place each input file into a separate band).
+4. Cliquez sur **Exécuter**.
+
+Une nouvelle couche apparaît. Ouvrez ses propriétés (clic droit → **Propriétés → Symbologie**) :
+
+1. Type de rendu : **Couleur multibande** (Multiband color).
+2. Attribuez les bandes suivantes : Red = Band 3 (B04), Green = Band 2 (B03), Blue = Band 1 (B02).
+3. Cliquez sur **OK**.
+
+Le résultat est une image en **couleurs naturelles**. Vous reconnaîtrez les paysages habituels : Tver, la Volga, les forêts et les champs.
+
+<Figure
+  src="images/sentinel2-qgis/02-natural-colors.png"
+  alt="Raster virtuel en couleurs naturelles"
+  caption="Pensez à placer le raster virtuel au-dessus des autres couches"
+/>
+
+### Étape 3 — Créer une composition en fausses couleurs || Étape 3. Fausses couleurs
+
+1. Recommencez la procédure de création d’un raster virtuel, mais sélectionnez cette fois les bandes **B08**, **B04**, **B03**.
+2. N’oubliez pas de cocher **« Placer chaque fichier en entrée dans une bande distincte »**.
+3. Dans la symbologie, attribuez : Red = Band 3 (B08), Green = Band 2 (B04), Blue = Band 1 (B03).
+
+<Callout type="attention">
+
+La végétation devient **rouge vif**, l’eau apparaît en noir et les zones bâties en gris-bleu. Cela s’explique par la forte réflectance de la végétation dans le proche infrarouge (bande B08), que nous avons affecté ici à la couleur rouge.
+
+</Callout>
+
+<Figure
+  src="images/sentinel2-qgis/03-false-colors.png"
+  alt="Raster virtuel en fausses couleurs"
+  caption="Vérifiez que les bandes sont affectées correctement et que le raster se trouve au-dessus des autres couches"
+/>
+
+### Étape 3.1 — Installer le plugin MapSwipe Tool || Étape 3.1. Plugin MapSwipe
+
+Basculer manuellement la visibilité des couches est peu pratique. Le plugin **MapSwipe Tool** permet de « découper » l’écran à l’aide d’un volet coulissant afin de voir deux couches simultanément.
+
+1. Ouvrez **Extensions → Installer/Gérer les extensions**.
+2. Saisissez **MapSwipe Tool** dans le champ de recherche.
+3. Cliquez sur **Installer**.
+4. Après l’installation, l’icône du plugin apparaît dans la barre d’outils : cliquez dessus.
+5. Vérifiez que la couche en **fausses couleurs** se trouve **au-dessus** de la couche en couleurs naturelles dans le panneau des couches.
+6. Déplacez le curseur sur la carte : le volet révèle la couche inférieure.
+
+<Callout type="tip">
+
+Ce plugin sera également utile par la suite : il permet de comparer le NDVI à l’image satellite d’origine, le masque de végétation aux fausses couleurs, etc. Retenez son nom !
+
+</Callout>
+
+<Figure
+  src="images/sentinel2-qgis/04-mapswipe-tool.png"
+  alt="Exemple d’utilisation de MapSwipe Tool"
+  caption="Sélectionnez l’outil dans la barre d’outils, puis choisissez la couche située juste en dessous de la couche supérieure"
+/>
+
+## Partie 2. Calcul du NDVI (~25 min) || Partie 2. Calcul du NDVI
+
+Le **NDVI** (Normalized Difference Vegetation Index, ou indice de végétation par différence normalisée) est un indice qui renseigne sur l’état de la végétation. Ses valeurs varient de −1 à +1 :
+
+| Valeur du NDVI | Interprétation |
+| --- | --- |
+| inférieure à 0 | Eau, nuages, neige |
+| 0 – 0,2 | Sol nu, zones bâties, routes |
+| 0,2 – 0,4 | Végétation clairsemée, pelouses |
+| 0,4 – 0,6 | Végétation modérément dense |
+| 0,6 – 1,0 | Végétation dense et en bonne santé |
+
+Formule :
+
+<Formula variant="success" big>NDVI = (B08 − B04) / (B08 + B04)</Formula>
+
+### Étape 4 — Ouvrir la calculatrice raster || Étape 4. Calculatrice raster
+
+1. Ouvrez **Raster → Calculatrice raster** (Raster Calculator).
+2. Saisissez la formule dans le champ d’expression. Pour insérer les noms des couches, double-cliquez sur celles-ci dans la liste située à gauche :
+
+<Formula variant="success">("B08@1" - "B04@1") / ("B08@1" + "B04@1")</Formula>
+
+<Callout type="warning">
+
+Les noms des couches de votre projet peuvent être différents : ils dépendent du nom complet du fichier. Ne saisissez pas le nom manuellement ; **double-cliquez sur la couche dans la liste** pour l’insérer automatiquement.
+
+</Callout>
+
+Indiquez ensuite le nom du fichier de sortie (par exemple **NDVI_Tver.tif**) et cliquez sur **OK**.
+
+<Figure
+  src="images/sentinel2-qgis/05-ndvi-calculator.png"
+  alt="Formule NDVI dans la calculatrice raster"
+  caption="Enregistrez le résultat dans un dossier dédié à cette séance, dans vos Documents"
+/>
+
+### Étape 5 — Appliquer des couleurs au résultat
+
+1. Faites un clic droit sur la couche NDVI → **Propriétés → Symbologie**.
+2. Type de rendu : **Pseudo-couleur à bande unique** (Singleband pseudocolor).
+3. Interpolation : **Linéaire**.
+4. Rampe de couleurs : choisissez **RdYlGn** (rouge → jaune → vert).
+5. Définissez Min = **−0,4** et Max = **0,8**.
+6. Cliquez sur **Classer**, puis sur **OK**.
+
+Vous obtenez une **carte de l’état de la végétation**. Les forêts apparaissent en vert, l’eau en rouge ou en teintes sombres, et les zones bâties en jaune-brun.
+
+<Figure
+  src="images/sentinel2-qgis/06-ndvi-styling.png"
+  alt="Paramétrage de la symbologie du NDVI"
+  caption="Prenez le temps de régler correctement la symbologie"
+/>
+
+## Partie 3. Classification par seuil (~20 min) || Partie 3. Classification par seuil
+
+Nous allons maintenant transformer l’échelle continue du NDVI en une carte simple : **végétation / absence de végétation**. Pour cela, nous définissons une valeur seuil : si le NDVI est supérieur à cette valeur, le pixel est considéré comme de la végétation.
+
+### Étape 6 — Créer un masque de végétation || Étape 6. Masque de végétation
+
+1. Ouvrez de nouveau **Raster → Calculatrice raster**.
+2. Saisissez l’expression suivante :
+
+<Formula variant="accent">"NDVI_Tver@1" >= 0.3</Formula>
+
+Indiquez ensuite le nom du fichier de sortie **Vegetation_mask.tif** et cliquez sur **OK**.
+
+Vous obtenez un raster binaire : **1** = végétation, **0** = tout le reste.
+
+<Figure
+  src="images/sentinel2-qgis/07-threshold-expression.png"
+  alt="Expression de classification par seuil"
+  caption="Attention : le séparateur décimal est un point, et non une virgule !"
+/>
+
+### Étape 7 — Appliquer des couleurs au masque
+
+1. Faites un clic droit sur la couche → **Propriétés → Symbologie**.
+2. Type de rendu : **Palette / Valeurs uniques** (Paletted / Unique values).
+3. Cliquez sur **Classer**.
+4. Attribuez les couleurs suivantes : **0** — transparent ; **1** — vert.
+5. Cliquez sur **OK**.
+
+<Figure
+  src="images/sentinel2-qgis/08-mask-styling.png"
+  alt="Symbologie du masque de végétation"
+  caption="Pour que la carte soit lisible, rendez la classe « absence de végétation » transparente"
+/>
+
+### Étape 8 — Expérimenter avec la valeur seuil || Étape 8. Choix du seuil
+
+Répétez l’étape 6 avec d’autres valeurs seuils : **0,2**, **0,4** et **0,5**. Comparez les résultats.
+
+<Callout type="tip" title="À vous de réfléchir">
+
+Pour quelle valeur seuil le résultat correspond-il le mieux à la réalité ? Existe-t-il une valeur « correcte » ou dépend-elle de la question étudiée ?
+
+</Callout>
+
+## Bonus 1. Fond de carte Yandex Satellite
+
+Comparons notre masque de végétation à une image satellite à haute résolution. Pour cela, nous allons ajouter un fond de carte satellite à l’aide du plugin **QuickMapServices**.
+
+### Étape 1 — Installer le plugin
+
+1. Ouvrez **Extensions → Installer/Gérer les extensions**.
+2. Saisissez **QuickMapServices** dans le champ de recherche.
+3. Cliquez sur **Installer**.
+
+### Étape 2 — Ajouter des sources supplémentaires || Étape 2. Sources supplémentaires
+
+Par défaut, le plugin ne contient qu’un ensemble de base de fonds de carte. Pour accéder à Yandex, Google et à d’autres services :
+
+1. Ouvrez **Internet → QuickMapServices → Rechercher dans NextGIS QMS**.
+2. Accédez à l’onglet **Rechercher dans NextGIS QMS**.
+
+<Callout type="info" title="Que s’est-il passé ?">
+
+Le plugin dispose d’un catalogue de plusieurs centaines de services cartographiques du monde entier. La recherche permet de trouver de nombreux fonds de carte.
+
+</Callout>
+
+### Étape 3 — Ajouter le fond de carte
+
+1. Saisissez **yandex** dans la fenêtre de recherche.
+2. Sélectionnez **Yandex Satellite**, ajoutez cette couche à la carte et placez-la sous toutes les autres couches.
+
+<Callout type="tip" title="Comparez">
+
+Les zones vertes du masque correspondent-elles aux forêts et aux parcs visibles sur l’image Yandex ? Où le masque se trompe-t-il ? Essayez de repérer les endroits où la classification est imprécise et d’en comprendre la raison.
+
+</Callout>
+
+## Bonus 2. Du raster aux polygones
+
+Pour le moment, notre masque de végétation est un raster (une grille de pixels). Or, pour de nombreuses tâches, il est plus pratique de travailler avec des **polygones vectoriels** : on peut les modifier, mesurer leur superficie et les exporter dans d’autres formats. Transformons le raster en vecteur à l’aide d’un seul outil.
+
+### Étape 1 — Vectoriser le masque
+
+1. Ouvrez **Raster → Conversion → Polygoniser (raster vers vecteur)** (Raster → Conversion → Polygonize).
+2. Couche en entrée : sélectionnez **Vegetation_mask** (le masque correspondant à la valeur seuil que vous avez préférée).
+3. Conservez le nom de champ proposé par défaut (**DN**).
+4. Cliquez sur **Exécuter**.
+
+Une nouvelle couche vectorielle composée de polygones apparaît. Chaque polygone possède un attribut **DN** : la valeur **1** correspond à la végétation et la valeur **0** à tout le reste.
+
+### Étape 2 — Supprimer les éléments inutiles
+
+Seule la végétation nous intéresse (DN = 1). Supprimons les autres entités :
+
+1. Faites un clic droit sur la couche vectorielle → **Ouvrir la table attributaire**.
+2. Cliquez sur le bouton **Sélectionner les entités à l’aide d’une expression** (icône jaune portant la lettre ε dans la barre d’outils de la table attributaire).
+3. Saisissez l’expression : `"DN" = 0`
+4. Cliquez sur **Sélectionner les entités**, puis fermez la fenêtre.
+5. Activez le **mode édition** (icône en forme de crayon), cliquez sur **Supprimer les entités sélectionnées**, enregistrez les modifications et désactivez le mode édition.
+
+<Callout type="attention" title="Résultat">
+
+Il ne reste sur la carte que les polygones de végétation. Ouvrez la table attributaire et regardez combien d’entités ont été créées. Superposez les polygones au fond de carte Yandex Satellite : les contours des zones végétalisées apparaissent clairement.
+
+</Callout>
+
+<Callout type="tip" title="Pour aller plus loin">
+
+Les polygones obtenus peuvent être exportés (clic droit → Exporter → Enregistrer les entités sous…) aux formats GeoJSON, Shapefile ou GeoPackage, puis utilisés dans d’autres projets.
+
+</Callout>
+
+## Bonus 3. Plugin Value Tool
+
+S’il vous reste du temps, installez un plugin qui affiche les valeurs de toutes les bandes lorsque vous déplacez le curseur sur la carte.
+
+1. Ouvrez **Extensions → Installer/Gérer les extensions**.
+2. Saisissez **Value Tool** dans le champ de recherche.
+3. Cliquez sur **Installer**.
+4. Après l’installation, activez le panneau : **Vue → Panneaux → Value Tool**.
+
+**Exercice :** déplacez le curseur sur différents types d’objets — eau, forêt, champ, zone bâtie, route — et notez les valeurs des bandes B02, B03, B04 et B08 pour chacun. Observez-vous des régularités ?
+
+## Bonus 4. Indice des zones bâties NDBI
+
+Le **NDBI** (Normalized Difference Built-up Index, ou indice de différence normalisée des zones bâties) permet de mettre en évidence les zones bâties et les sols nus. Il utilise la bande infrarouge à ondes courtes B11 (SWIR) du dossier **R20m**.
+
+### Étape 1 — Charger la bande B11
+
+Faites glisser dans le projet le fichier **B11** du dossier **R20m**.
+
+<Callout type="warning">
+
+La bande B11 a une résolution de 20 mètres, contre 10 mètres pour B08. QGIS les affichera ensemble, mais les pixels de B11 seront plus grands. Cela convient pour cet exercice.
+
+</Callout>
+
+### Étape 2 — Calculer le NDBI
+
+Ouvrez la **Calculatrice raster** et saisissez :
+
+<Formula variant="attention">("B11@1" - "B08@1") / ("B11@1" + "B08@1")</Formula>
+
+Fichier de sortie : **NDBI_Tver.tif**.
+
+### Étape 3 — Appliquer des couleurs et comparer
+
+Appliquez au NDBI une symbologie similaire à celle du NDVI (rendu pseudo-couleur). Utilisez **MapSwipe Tool** pour comparer le NDVI et le NDBI à l’aide du volet coulissant : placez le NDBI au-dessus du NDVI dans le panneau des couches, puis activez le plugin.
+
+<Callout type="tip" title="Que constate-t-on ?">
+
+Là où le NDVI est élevé (végétation), le NDBI est faible, et inversement. Sur la carte NDBI, Tver apparaît comme une zone présentant des valeurs élevées.
+
+</Callout>
+
+## Ce que nous avons appris
+
+1. Nous avons découvert la structure des données Sentinel-2 et les bandes multispectrales.
+2. Nous avons créé des images en couleur à partir de bandes distinctes (couleurs naturelles et fausses couleurs).
+3. Nous avons calculé l’indice de végétation NDVI et vu comment extraire des informations thématiques d’une image satellite.
+4. Nous avons réalisé une classification par seuil et compris que la « classification » dépend des choix du chercheur.
+
+Toutes ces opérations sont des techniques fondamentales de la télédétection. Elles sont utilisées dans de nombreux domaines, de la surveillance des forêts et de l’agriculture à l’aménagement urbain.
